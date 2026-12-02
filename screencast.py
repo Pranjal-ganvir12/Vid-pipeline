@@ -81,80 +81,128 @@ def pdf_lines(pdf):
 
 def cmd_locate(a):
     pattern = re.compile(a.grep, re.I) if a.grep else None
-    for page, y, text in pdf_lines(path(a.pdf)):
-        if pattern is None or pattern.search(text):
-            print(f"page {page:>2}  y {y:>4}  {text[:100]}")
+    for pdf in a.pdf:
+        if len(a.pdf) > 1:
+            print(f"== {pdf}")
+        for page, y, text in pdf_lines(path(pdf)):
+            if pattern is None or pattern.search(text):
+                print(f"page {page:>2}  y {y:>4}  {text[:100]}")
 
 
 # ---------------------------------------------------------------- render
 def load_config(cfg_path):
+    """Config gives one PDF ("pdf": path) or several ("pdfs": {name: path}); first one opens first."""
     cfg = json.loads(path(cfg_path).read_text())
     base = path(cfg_path).parent
-    for key in ("pdf", "audio", "out"):
-        p = path(cfg[key])
-        cfg[key] = p if p.is_absolute() else (base / p).resolve()
+
+    def resolve(p):
+        p = path(p)
+        return p if p.is_absolute() else (base / p).resolve()
+
+    if "pdfs" in cfg:
+        cfg["pdfs"] = {name: resolve(p) for name, p in cfg["pdfs"].items()}
+    elif "pdf" in cfg:
+        cfg["pdfs"] = {"main": resolve(cfg["pdf"])}
+    else:
+        sys.exit('Config needs "pdf" or "pdfs"')
+    for name, p in cfg["pdfs"].items():
+        if not p.exists():
+            sys.exit(f"PDF not found for {name!r}: {p}")
+    cfg["audio"], cfg["out"] = resolve(cfg["audio"]), resolve(cfg["out"])
     cfg.setdefault("scroll_seconds", 1.4)
     return cfg
 
 
 def resolve_keyframes(cfg):
-    """A keyframe gives either page+y directly, or find (text) and an optional pad above it."""
-    lines = None
+    """Each keyframe: t, optional doc (defaults to the first PDF), and page+y or find(+pad)."""
+    names = list(cfg["pdfs"])
+    lines = {}
     out = []
     for k in cfg["keyframes"]:
+        doc = k.get("doc", names[0])
+        if doc not in cfg["pdfs"]:
+            sys.exit(f"Keyframe at {k['t']}s: unknown doc {doc!r}; config has {names}")
         if "find" in k:
-            lines = lines if lines is not None else list(pdf_lines(cfg["pdf"]))
-            hit = next(((p, y) for p, y, t in lines if k["find"] in t), None)
+            if doc not in lines:
+                lines[doc] = list(pdf_lines(cfg["pdfs"][doc]))
+            hit = next(((p, y) for p, y, t in lines[doc] if k["find"] in t), None)
             if hit is None:
-                sys.exit(f"Keyframe at {k['t']}s: text not found in PDF: {k['find']!r}")
+                sys.exit(f"Keyframe at {k['t']}s: text not found in {doc!r}: {k['find']!r}")
             page, y = hit[0], hit[1] - k.get("pad", 14)
         else:
             page, y = k["page"], k["y"]
-        out.append((float(k["t"]), page, max(y, 0)))
-    if [t for t, _, _ in out] != sorted(t for t, _, _ in out):
+        out.append((float(k["t"]), doc, page, max(y, 0)))
+    times = [k[0] for k in out]
+    if times != sorted(times):
         sys.exit("Keyframe times must be in increasing order")
     return out
 
 
-def build_document(pdf):
-    import numpy as np
-    from PIL import Image
-    scale = PAGE_W / 612
-    page_h = round(792 * scale)
-    with tempfile.TemporaryDirectory() as tmp:
-        run(["pdftoppm", "-png", "-scale-to-x", str(PAGE_W), "-scale-to-y", str(page_h),
-             str(pdf), f"{tmp}/p"])
-        files = sorted(Path(tmp).glob("p-*.png"))
-        doc = Image.new("RGB", (W, len(files) * (page_h + GAP) + GAP + H), BG)
-        for i, f in enumerate(files):
-            doc.paste(Image.open(f).convert("RGB"), ((W - PAGE_W) // 2, GAP + i * (page_h + GAP)))
-    return np.asarray(doc), scale, page_h
+def page_sizes(pdf):
+    """[(width_pt, height_pt), ...] for every page, so A4, Letter and slides all keep their shape."""
+    info = subprocess.check_output(["pdfinfo", "-f", "1", "-l", "100000", str(pdf)], text=True)
+    sizes = re.findall(r"Page\s+\d+ size:\s+([\d.]+) x ([\d.]+)", info)
+    return [(float(w), float(h)) for w, h in sizes]
+
+
+class Document:
+    """All pages of one PDF stacked vertically at PAGE_W wide, on a grey viewer background."""
+
+    def __init__(self, pdf):
+        import numpy as np
+        from PIL import Image
+        sizes = page_sizes(pdf)
+        self.scales = [PAGE_W / w for w, _ in sizes]
+        heights = [round(h * s) for (_, h), s in zip(sizes, self.scales)]
+        self.tops = []
+        y = GAP
+        for h in heights:
+            self.tops.append(y)
+            y += h + GAP
+        canvas = Image.new("RGB", (W, y + H), BG)
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, h in enumerate(heights, 1):
+                run(["pdftoppm", "-png", "-f", str(i), "-l", str(i), "-singlefile",
+                     "-scale-to-x", str(PAGE_W), "-scale-to-y", str(h), str(pdf), f"{tmp}/p{i}"])
+                canvas.paste(Image.open(f"{tmp}/p{i}.png").convert("RGB"), ((W - PAGE_W) // 2, self.tops[i - 1]))
+        self.pixels = np.asarray(canvas)
+        self.max_top = self.pixels.shape[0] - H
+
+    def top_for(self, page, y_pt):
+        if not 1 <= page <= len(self.tops):
+            sys.exit(f"Page {page} out of range (document has {len(self.tops)} pages)")
+        top = self.tops[page - 1] + round(y_pt * self.scales[page - 1]) - GAP
+        return min(max(top, 0), self.max_top)
 
 
 def ease(u):
     return 4 * u ** 3 if u < 0.5 else 1 - (-2 * u + 2) ** 3 / 2
 
 
-def scroll_at(t, stops, seconds):
-    """Hold at each stop; ease into the next one, centred on its keyframe time."""
-    y = stops[0][1]
-    for (_, y0), (t1, y1) in zip(stops, stops[1:]):
-        start, end = t1 - seconds / 2, t1 + seconds / 2
-        if t < start:
-            return y
-        if t < end:
-            return y0 + (y1 - y0) * ease((t - start) / seconds)
-        y = y1
-    return y
+def view_at(t, stops, seconds):
+    """(doc, top) at time t. Within one PDF, ease into each stop centred on its time.
+    Switching PDFs is an instant cut at the keyframe time, like changing windows."""
+    _, doc, y = stops[0]
+    for (_, d0, y0), (t1, d1, y1) in zip(stops, stops[1:]):
+        if d1 != d0:
+            if t < t1:
+                return doc, y
+        else:
+            start = t1 - seconds / 2
+            if t < start:
+                return doc, y
+            if t < start + seconds:
+                return doc, y0 + (y1 - y0) * ease((t - start) / seconds)
+        doc, y = d1, y1
+    return doc, y
 
 
 def cmd_render(a):
     cfg = load_config(a.config)
     keyframes = resolve_keyframes(cfg)
-    doc, scale, page_h = build_document(cfg["pdf"])
-    max_top = doc.shape[0] - H
-    stops = [(t, min(max(GAP + (p - 1) * (page_h + GAP) + round(y * scale) - GAP, 0), max_top))
-             for t, p, y in keyframes]
+    used = list(dict.fromkeys(d for _, d, _, _ in keyframes))
+    docs = {name: Document(cfg["pdfs"][name]) for name in used}
+    stops = [(t, d, docs[d].top_for(p, y)) for t, d, p, y in keyframes]
     duration = duration_of(cfg["audio"])
     out = cfg["out"]
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -166,22 +214,23 @@ def cmd_render(a):
         "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", str(out)],
         stdin=subprocess.PIPE)
     for i in range(int(duration * FPS) + 1):
-        top = round(scroll_at(i / FPS, stops, cfg["scroll_seconds"]))
-        ff.stdin.write(doc[top:top + H].tobytes())
+        doc, top = view_at(i / FPS, stops, cfg["scroll_seconds"])
+        top = round(top)
+        ff.stdin.write(docs[doc].pixels[top:top + H].tobytes())
         if i % (FPS * 60) == 0:
             print(f"{i // (FPS * 60)} of {int(duration // 60)} min", file=sys.stderr)
     ff.stdin.close()
     if ff.wait():
         sys.exit("ffmpeg failed")
     size_mb = out.stat().st_size / 1e6
-    print(f"Wrote {out} ({duration / 60:.1f} min, {size_mb:.0f} MB)")
+    print(f"Wrote {out} ({duration / 60:.1f} min, {size_mb:.0f} MB, {len(docs)} PDF(s))")
 
 
 # ---------------------------------------------------------------- check
 def cmd_check(a):
     from PIL import Image
     cfg = load_config(a.config)
-    times = [t + cfg["scroll_seconds"] for t, _, _ in resolve_keyframes(cfg)]
+    times = [k[0] + cfg["scroll_seconds"] for k in resolve_keyframes(cfg)]
     sheet_path = path(a.out)
     with tempfile.TemporaryDirectory() as tmp:
         frames = []
@@ -211,7 +260,7 @@ def main():
     t.set_defaults(fn=cmd_transcribe)
 
     l = sub.add_parser("locate", help="list PDF lines with page and y, to write keyframes")
-    l.add_argument("pdf")
+    l.add_argument("pdf", nargs="+")
     l.add_argument("--grep", help="only lines matching this regex, e.g. '^\\d+(\\.\\d+)? '")
     l.set_defaults(fn=cmd_locate)
 

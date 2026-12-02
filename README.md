@@ -28,6 +28,8 @@ Or run everything for the TP3 video with `make` (`make transcribe`, `make render
 
 ## Config format
 
+One PDF:
+
 ```json
 {
   "pdf": "~/path/doc.pdf",
@@ -42,13 +44,42 @@ Or run everything for the TP3 video with `make` (`make transcribe`, `make render
 }
 ```
 
-- `t`: seconds into the audio. Each scroll is centred on `t`, so it starts `scroll_seconds / 2` early.
-- `page` + `y`: the point of the PDF that should be at the top of the frame.
-- `find` (instead of page + y): the first PDF line containing that text, minus `pad` points so the heading isn't flush with the top edge.
+Several PDFs: name them under `pdfs` and say which one each keyframe shows with `doc`.
+Keyframes without `doc` use the first PDF listed.
+
+```json
+{
+  "pdfs": {
+    "arch":   "~/cse360-tp3/Architecture.pdf",
+    "design": "~/cse360-tp3/Detailed Design.pdf"
+  },
+  "audio": "~/Desktop/design audio.m4a",
+  "out": "../build/Design Screencast.mp4",
+  "keyframes": [
+    {"t": 0,   "doc": "arch",   "page": 1, "y": 0},
+    {"t": 60,  "doc": "arch",   "find": "A4"},
+    {"t": 240, "doc": "design", "find": "D1. Use-case diagram"},
+    {"t": 300, "doc": "design", "find": "D4"}
+  ]
+}
+```
+
+- `t`: seconds into the audio. A scroll within one PDF is centred on `t`, so it starts `scroll_seconds / 2` early.
+- `doc`: which PDF is on screen. Changing `doc` is an instant cut at `t`, like switching windows in a screen share. Each PDF remembers nothing; give the page and position you want to land on.
+- `page` + `y`: the point of the PDF (in points, from `locate`) that should be at the top of the frame.
+- `find` (instead of page + y): the first line in that PDF containing the text, minus `pad` points (default 14) so the heading isn't flush with the top edge.
 - `note`: free text, ignored. Recording the transcript line that justified the time makes later fixes easy.
 - Relative paths are resolved from the config file's folder.
 
+Pages keep their real size and shape (Letter, A4, landscape slides); each is scaled to the same width.
+`locate` takes several PDFs at once: `screencast.py locate a.pdf b.pdf --grep '^D\d'`.
+
 To fix a scroll that is early or late, change its `t` and re-run `render` (about 40 seconds for 9 minutes of video).
+
+## Limits
+
+- PDFs only. Eclipse, web pages, or running programs still need a real screen recording.
+- The keyframe config is written by hand from the transcript; nothing matches speech to sections automatically.
 
 ## What is not in the repo
 
