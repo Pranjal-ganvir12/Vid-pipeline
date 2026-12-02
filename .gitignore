@@ -1,0 +1,10 @@
+.venv/
+build/
+models/
+__pycache__/
+*.mp4
+*.m4a
+*.wav
+*.mp3
+*.pdf
+.DS_Store

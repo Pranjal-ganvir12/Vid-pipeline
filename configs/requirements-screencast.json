@@ -1,0 +1,33 @@
+{
+  "title": "CSE 360 TP3 Task 7.1 Requirements Screencast (Pranjal Ganvir, Karan Patel)",
+  "pdf": "~/cse360-tp3/Staff User Stories.pdf",
+  "audio": "~/Desktop/Pranjal + Karan Requirements audio .m4a",
+  "out": "../build/Requirements Screencast.mp4",
+  "scroll_seconds": 1.4,
+  "keyframes": [
+    {"t": 0.0,   "page": 1, "y": 0,   "note": "title page, 1. How to read this document"},
+    {"t": 14.0,  "page": 1, "y": 375, "note": "0:14 'the kind column' -> section 1 table"},
+    {"t": 33.0,  "page": 4, "y": 62,  "note": "0:35 'we're in section 4.3 ... CL-1 through CL-4'"},
+    {"t": 63.0,  "page": 4, "y": 365, "note": "1:03 'Beginning with CL-3'"},
+    {"t": 86.0,  "page": 4, "y": 525, "note": "1:25 'moving on to CL-4'"},
+    {"t": 137.0, "page": 3, "y": 418, "note": "2:17 'requirements for viewer and new users' -> 4.2"},
+    {"t": 156.0, "page": 3, "y": 112, "note": "2:33 'the user section ... R-1' -> 4.1"},
+    {"t": 174.0, "page": 3, "y": 352, "note": "2:54 'R-3 addresses conflict one'"},
+    {"t": 199.0, "page": 5, "y": 462, "note": "3:19 'experience data' -> 4.6 CX-1"},
+    {"t": 219.0, "page": 6, "y": 76,  "note": "3:39 'CA-1 through CA-3 here' -> 4.7"},
+    {"t": 246.0, "page": 6, "y": 300, "note": "4:06 summaries start hidden -> CA-2"},
+    {"t": 272.0, "page": 4, "y": 592, "note": "4:26 'bring up the document' -> 4.4 search terms"},
+    {"t": 286.0, "page": 5, "y": 188, "note": "4:47 'section 4.5' -> CR"},
+    {"t": 300.0, "page": 5, "y": 380, "note": "5:03 CR-2 and issue 5"},
+    {"t": 335.0, "page": 6, "y": 462, "note": "5:39 Karan: 'section 4.8'"},
+    {"t": 370.0, "page": 6, "y": 560, "note": "6:10 'CW-2 is about writing clearly'"},
+    {"t": 382.0, "page": 7, "y": 36,  "note": "6:23 'CW-3 is about examples'"},
+    {"t": 396.0, "page": 7, "y": 132, "note": "6:36 'Next is the ST-1' -> 4.9"},
+    {"t": 417.0, "page": 2, "y": 372, "note": "6:58 'our research ... D2L' -> section 3"},
+    {"t": 425.0, "page": 2, "y": 600, "note": "7:05 Canvas counts by hand -> what we took from this"},
+    {"t": 432.0, "page": 7, "y": 288, "note": "7:12 'section 5' refinements to TP2 stories"},
+    {"t": 476.0, "page": 7, "y": 375, "note": "7:51 search change, '76 tests still pass'"},
+    {"t": 482.0, "page": 7, "y": 554, "note": "8:02 'finally section 6' traceability"},
+    {"t": 494.0, "page": 7, "y": 640, "note": "8:12 locking row and project totals"}
+  ]
+}
